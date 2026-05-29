@@ -1,0 +1,6 @@
+CREATE TABLE tenants (
+    id         VARCHAR(36)  NOT NULL PRIMARY KEY,
+    name       VARCHAR(255) NOT NULL UNIQUE,
+    status     VARCHAR(20)  NOT NULL DEFAULT 'ACTIVE',
+    created_at TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);

@@ -1,0 +1,18 @@
+# Build
+target/
+*.class
+*.jar
+
+# Secrets — never commit these
+.env
+configuration_files/.env
+src/main/resources/application-local.yml
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Maven wrapper
+!.mvn/wrapper/maven-wrapper.jar

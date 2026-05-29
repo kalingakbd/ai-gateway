@@ -1,0 +1,58 @@
+services:
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: aigateway-postgres
+    ports:
+      - "5488:5432"
+    env_file:
+      - ../.env
+    environment:
+      POSTGRES_DB: aigateway
+      POSTGRES_USER: ${DB_USERNAME:-aigateway}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-aigateway}
+    volumes:
+      - aigateway_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-aigateway} -d aigateway"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  litellm:
+    image: ghcr.io/berriai/litellm:main-stable
+    container_name: aigateway-litellm
+    ports:
+      - "4100:4000"
+    env_file:
+      - ../.env
+    volumes:
+      - ./litellm-config.yml:/app/config.yaml
+    command: ["--config", "/app/config.yaml", "--port", "4000", "--num_workers", "2"]
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-gateway-local}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: aigateway-redis
+    ports:
+      - "6399:6379"
+    command: >
+      sh -c '[ -n "$$REDIS_PASSWORD" ] && exec redis-server --requirepass "$$REDIS_PASSWORD" || exec redis-server'
+    env_file:
+      - ../.env
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  aigateway_pg_data:
+    driver: local
