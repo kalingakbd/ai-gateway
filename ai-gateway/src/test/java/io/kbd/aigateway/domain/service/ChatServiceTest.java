@@ -10,6 +10,7 @@ import io.kbd.aigateway.domain.port.ProviderPort;
 import io.kbd.aigateway.observability.RequestAuditLogger;
 import io.kbd.aigateway.routing.RoutingStrategy;
 import io.kbd.aigateway.routing.model.RouteResolution;
+import io.kbd.aigateway.security.SecurityBlockException;
 import io.kbd.aigateway.security.model.AuthenticatedClient;
 import io.kbd.aigateway.security.pipeline.SafetyPipeline;
 import org.junit.jupiter.api.BeforeEach;
@@ -91,6 +92,20 @@ class ChatServiceTest {
         org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
                 () -> chatService.chat(request, client));
 
+        verifyNoInteractions(litellmProvider);
+    }
+
+    @Test
+    void chat_logsBlockedAndRethrowsOnSecurityException() {
+        ChatRequest request = new ChatRequest("gpt-4o", List.of(new Message("user", "secret prompt")),
+                false, null, null, null);
+        doThrow(new SecurityBlockException("SECRET_DETECTED"))
+                .when(safetyPipeline).checkInput(any());
+
+        org.junit.jupiter.api.Assertions.assertThrows(SecurityBlockException.class,
+                () -> chatService.chat(request, client));
+
+        verify(auditLogger).logBlocked(any(GatewayRequest.class), eq("SECRET_DETECTED"), anyString(), eq("CHAT"));
         verifyNoInteractions(litellmProvider);
     }
 

@@ -1,12 +1,10 @@
 package io.kbd.aigateway.security.pipeline;
 
 import io.kbd.aigateway.domain.model.GatewayRequest;
+import io.kbd.aigateway.security.SecurityBlockException;
 import io.kbd.aigateway.security.model.SafetyResult;
-import io.kbd.aigateway.security.model.SafetyViolation;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Comparator;
 import java.util.List;
@@ -29,18 +27,12 @@ public class SafetyPipeline {
 
             SafetyResult result = check.check(request);
             if (!result.passed()) {
-                log.warn("Safety check {} blocked request for tenant {}: {}",
-                        check.getClass().getSimpleName(), request.getTenantId(), result.violations());
-                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                        "Content policy violation: " + summarize(result.violations()));
+                SecurityBlockException ex = new SecurityBlockException(check.blockReason());
+                log.warn("BLOCKED tenant={} check={} reason={} violations={} errorCode={}",
+                        request.getTenantId(), check.getClass().getSimpleName(),
+                        check.blockReason(), result.violations(), ex.getErrorCode());
+                throw ex;
             }
         }
-    }
-
-    private String summarize(List<SafetyViolation> violations) {
-        return violations.stream()
-                .map(v -> v.checkType() + "/" + v.severity())
-                .findFirst()
-                .orElse("policy violation");
     }
 }

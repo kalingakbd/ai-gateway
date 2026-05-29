@@ -4,6 +4,21 @@
 - Java 17 or higher
 - Maven 3.9+
 - Docker + Docker Compose
+- [TruffleHog](https://github.com/trufflesecurity/trufflehog) CLI (required when `secret-scanning.mode=cli`)
+
+```bash
+# macOS
+brew install trufflehog
+
+# Linux / direct install
+curl -sSfL https://raw.githubusercontent.com/trufflesecurity/trufflehog/main/scripts/install.sh | sh -s -- -b /usr/local/bin
+
+# verify
+trufflehog --version
+```
+
+> If TruffleHog is not installed and `secret-scanning.mode=cli` (the default), the app will refuse
+> to start. Switch to `mode: local` in `application.yml` to use the built-in regex fallback instead.
 
 ## Local setup
 
@@ -67,7 +82,7 @@ chore(deps): upgrade springdoc to 2.7.0
 - [ ] **Layer 2:** `@WebMvcTest` case added for every new/changed endpoint (200/201/202, 400, 401 minimum)
 - [ ] Test compilation verified (`mvn test-compile`) — especially after any method signature change
 - [ ] No new `@SuppressWarnings` without a comment explaining why
-- [ ] Swagger annotations updated if endpoint signature changed
+- [ ] Swagger annotations updated for **any** of: new endpoint, changed status code, changed request/response field, new error shape, changed error description. Use `@Content(schema = @Schema(implementation = ...))` on every non-200 `@ApiResponse` that has a body — not just plain text descriptions.
 - [ ] Flyway migration added if schema changed (never modify existing migrations)
 - [ ] `CLAUDE.md` updated if package structure or DB schema changed
 - [ ] No secrets, API keys, or `.env` files committed
@@ -116,13 +131,29 @@ SHA-256. See `ApiKeyAuthFilter`. Do not log, return, or store raw key values any
 - No Javadoc on obvious methods. Only comment the *why*, never the *what*.
 - No utility classes with static methods — prefer injectable Spring components.
 
-## Adding a safety check (Lakera / Presidio / TruffleHog)
+## Adding a safety check (Lakera / Presidio)
 
 1. Implement `SafetyCheck` in `security/pipeline/`
 2. Annotate with `@Component` and `@ConditionalOnProperty` so it only activates when configured
 3. Set `order()` — Lakera=10, TruffleHog=20, Presidio=30 (lower runs first)
-4. Add the toggle to `application.yml` under `aigateway.security.safety.*`
-5. Write a unit test in `security/pipeline/`
+4. Override `blockReason()` to return a specific string (e.g. `"PROMPT_INJECTION"`)
+5. Add the toggle to `application.yml` under `aigateway.security.safety.*`
+6. Write a unit test in `security/pipeline/`
+
+## Extending secret scanning (TruffleHog)
+
+Secret scanning runs via `TruffleHogCheck` → `SecurityPipelineService` → `SecretScanner` → `List<TruffleHogClient>`.
+`SecretScanner` runs **all registered** `TruffleHogClient` beans and merges their violations.
+
+| Mode | Active clients | Notes |
+|---|---|---|
+| `local` (default) | `LocalRegexSecretScanner` only | No binary required |
+| `cli` | `LocalRegexSecretScanner` + `CliTruffleHogClient` | Both run simultaneously. Regex catches generic patterns (e.g. `password=…`) that TruffleHog CLI has no detector for; CLI catches structured/verified secrets with higher precision. |
+
+To add a new backend (e.g. TruffleHog Enterprise HTTP API):
+1. Implement `TruffleHogClient` in `security/scanner/trufflehog/`
+2. Register it as a `@Bean` in `SecretScannerConfig` behind a new `@ConditionalOnProperty` mode value
+3. Add the corresponding `mode` value and any new config keys to `SecretScannerProperties` and `application.yml`
 
 ## Adding a new provider
 

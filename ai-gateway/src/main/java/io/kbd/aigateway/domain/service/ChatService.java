@@ -11,6 +11,7 @@ import io.kbd.aigateway.domain.port.ProviderPort;
 import io.kbd.aigateway.observability.RequestAuditLogger;
 import io.kbd.aigateway.routing.RoutingStrategy;
 import io.kbd.aigateway.routing.model.RouteResolution;
+import io.kbd.aigateway.security.SecurityBlockException;
 import io.kbd.aigateway.security.model.AuthenticatedClient;
 import io.kbd.aigateway.security.pipeline.SafetyPipeline;
 import lombok.RequiredArgsConstructor;
@@ -33,7 +34,12 @@ public class ChatService {
     public ChatResponse chat(ChatRequest request, AuthenticatedClient client) {
         GatewayRequest gatewayRequest = toGatewayRequest(request, client);
 
-        safetyPipeline.checkInput(gatewayRequest);
+        try {
+            safetyPipeline.checkInput(gatewayRequest);
+        } catch (SecurityBlockException e) {
+            auditLogger.logBlocked(gatewayRequest, e.getBlockReason(), e.getErrorCode(), "CHAT");
+            throw e;
+        }
 
         RouteResolution route = routingStrategy.resolve(gatewayRequest);
         ProviderPort provider = providerFor(route);
@@ -57,7 +63,12 @@ public class ChatService {
     public Flux<ChatStreamChunk> chatStream(ChatRequest request, AuthenticatedClient client) {
         GatewayRequest gatewayRequest = toGatewayRequest(request, client);
 
-        safetyPipeline.checkInput(gatewayRequest);
+        try {
+            safetyPipeline.checkInput(gatewayRequest);
+        } catch (SecurityBlockException e) {
+            auditLogger.logBlocked(gatewayRequest, e.getBlockReason(), e.getErrorCode(), "CHAT_STREAM");
+            throw e;
+        }
 
         RouteResolution route = routingStrategy.resolve(gatewayRequest);
         ProviderPort provider = providerFor(route);

@@ -52,6 +52,24 @@ public class RequestAuditLogger {
     }
 
     @Async("providerCallExecutor")
+    public void logBlocked(GatewayRequest request, String blockReason, String errorCode, String endpointType) {
+        try {
+            RequestLogEntity entity = new RequestLogEntity();
+            entity.setTenantId(request.getTenantId());
+            entity.setApiKeyId(request.getApiKeyId());
+            entity.setModelAlias(request.getModelAlias());
+            entity.setStatus("BLOCKED");
+            entity.setBlockReason(blockReason);
+            entity.setErrorCode(errorCode);
+            entity.setCreatedAt(Instant.now());
+            requestLogRepository.save(entity);
+            log.info("AUDIT BLOCKED tenant={} reason={} errorCode={}", request.getTenantId(), blockReason, errorCode);
+        } catch (Exception e) {
+            log.warn("Failed to persist block audit log: {}", e.getMessage());
+        }
+    }
+
+    @Async("providerCallExecutor")
     public void logError(GatewayRequest request, String errorMessage, String endpointType) {
         try {
             RequestLogEntity entity = new RequestLogEntity();

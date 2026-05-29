@@ -44,6 +44,12 @@ public class RequestLogEntity {
     @Column(name = "status", nullable = false)
     private String status;
 
+    @Column(name = "block_reason")
+    private String blockReason;
+
+    @Column(name = "error_code")
+    private String errorCode;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

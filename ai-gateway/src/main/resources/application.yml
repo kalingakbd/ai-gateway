@@ -78,8 +78,12 @@ aigateway:
       presidio:
         enabled: false
         base-url: ${PRESIDIO_URL:}
-      trufflehog:
-        enabled: false
+    secret-scanning:
+      enabled: true
+      mode: cli                 # 'local' = built-in regex (default); 'cli' = real TruffleHog subprocess & built-in regex
+      scan-system-messages: false
+      cli-path: trufflehog      # path to binary; used only when mode=cli
+      cli-timeout-ms: 5000      # subprocess timeout in ms; used only when mode=cli
 
   image:
     job-ttl-minutes: 60

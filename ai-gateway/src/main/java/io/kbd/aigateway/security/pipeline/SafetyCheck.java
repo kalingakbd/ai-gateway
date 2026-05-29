@@ -10,4 +10,8 @@ public interface SafetyCheck {
     boolean isEnabled();
 
     int order();
+
+    default String blockReason() {
+        return "SAFETY_VIOLATION";
+    }
 }

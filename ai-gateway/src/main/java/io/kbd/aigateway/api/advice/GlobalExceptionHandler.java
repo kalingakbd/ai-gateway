@@ -1,5 +1,6 @@
 package io.kbd.aigateway.api.advice;
 
+import io.kbd.aigateway.security.SecurityBlockException;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
@@ -31,6 +32,15 @@ public class GlobalExceptionHandler {
                 .collect(Collectors.toMap(FieldError::getField, f -> f.getDefaultMessage() != null ? f.getDefaultMessage() : "invalid"));
         detail.setProperty("errors", errors);
         return ResponseEntity.badRequest().body(detail);
+    }
+
+    @ExceptionHandler(SecurityBlockException.class)
+    public ResponseEntity<ProblemDetail> handleSecurityBlock(SecurityBlockException ex) {
+        ProblemDetail detail = ProblemDetail.forStatus(HttpStatus.UNPROCESSABLE_ENTITY);
+        detail.setTitle("Content policy violation");
+        detail.setDetail("Your request was blocked. Reference: " + ex.getErrorCode());
+        detail.setProperty("errorCode", ex.getErrorCode());
+        return ResponseEntity.unprocessableEntity().body(detail);
     }
 
     @ExceptionHandler(ResponseStatusException.class)

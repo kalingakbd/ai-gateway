@@ -25,7 +25,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
         if (principal instanceof AuthenticatedClient client) {
             // TODO: implement token-bucket or sliding-window rate limiting per apiKeyId
-            // Key: "rate:" + client.apiKeyId(), limit: client.rateLimitRpm()
+            // Key: "ai-gateway:rate:" + client.apiKeyId(), limit: client.rateLimitRpm()
             // Use Redis or Caffeine cache for counters
         }
 

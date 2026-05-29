@@ -96,12 +96,27 @@ src/main/java/io/kbd/aigateway/
 │   │   ├── AuthenticatedClient         — implements UserDetails; carries tenantId, apiKeyId, rateLimitRpm
 │   │   ├── SafetyResult                — passed flag + violation list
 │   │   └── SafetyViolation             — checkType, severity, detail
-│   └── pipeline/
-│       ├── SafetyCheck                 — interface: check(), isEnabled(), order()
-│       ├── SafetyPipeline              — runs enabled checks in order(); throws 422 on block
-│       ├── LakeraGuardCheck            — stub; @ConditionalOnProperty(safety.lakera.enabled=true)
-│       ├── TruffleHogCheck             — stub; @ConditionalOnProperty(safety.trufflehog.enabled=true)
-│       └── PresidioCheck               — stub; @ConditionalOnProperty(safety.presidio.enabled=true)
+│   ├── SecurityBlockException          — extends ResponseStatusException; carries blockReason string
+│   ├── pipeline/
+│   │   ├── SafetyCheck                 — interface: check(), isEnabled(), order(), blockReason()
+│   │   ├── SafetyPipeline              — runs enabled checks in order(); throws SecurityBlockException on block
+│   │   ├── LakeraGuardCheck            — stub; @ConditionalOnProperty(safety.lakera.enabled=true)
+│   │   ├── TruffleHogCheck             — delegates to SecurityPipelineService; @ConditionalOnProperty(secret-scanning.enabled=true)
+│   │   └── PresidioCheck               — stub; @ConditionalOnProperty(safety.presidio.enabled=true)
+│   └── scanner/                        — secret scanning abstraction (pluggable backends)
+│       ├── AiSecurityScanner           — interface: scan(ScanRequest) → ScanResult
+│       ├── ScanRequest                 — tenantId + List<Message> to scan
+│       ├── ScanResult                  — passed flag + List<Violation>; factory ok()/blocked()
+│       ├── Violation                   — detectorName, ViolationSeverity, message (never the secret value)
+│       ├── ViolationSeverity           — HIGH | MEDIUM | LOW
+│       ├── SecurityPipelineService     — orchestrates all AiSecurityScanner beans
+│       └── trufflehog/
+│           ├── TruffleHogClient        — interface: scan(String text) → List<Violation>
+│           ├── LocalRegexSecretScanner — regex-based; always active when scanning is enabled
+│           ├── CliTruffleHogClient     — spawns trufflehog subprocess; additionally active when mode=cli
+│           ├── SecretScanner           — implements AiSecurityScanner; runs all TruffleHogClient beans
+│           ├── SecretScannerProperties — @ConfigurationProperties(aigateway.security.secret-scanning)
+│           └── SecretScannerConfig     — @Configuration; always registers LocalRegexSecretScanner, adds CliTruffleHogClient when mode=cli
 │
 ├── observability/
 │   ├── RequestAuditLogger              — @Async write to request_logs; never blocks response
@@ -178,7 +193,8 @@ provider          VARCHAR(50)
 prompt_tokens     INTEGER
 completion_tokens INTEGER
 latency_ms        BIGINT
-status            VARCHAR(20)   SUCCESS | FAILED
+status            VARCHAR(20)   SUCCESS | FAILED | BLOCKED
+block_reason      VARCHAR(50)   SECRET_DETECTED | null (set when status=BLOCKED)
 created_at        TIMESTAMPTZ   INDEX
 ```
 
@@ -273,6 +289,13 @@ cd configuration_files && docker compose up -d && cd ..
 # Starts: PostgreSQL :5488, LiteLLM :4100, Redis :6399
 ```
 
+**TruffleHog CLI** must also be installed when running with `secret-scanning.mode=cli` (the default):
+```bash
+brew install trufflehog          # macOS
+# or: curl -sSfL https://raw.githubusercontent.com/trufflesecurity/trufflehog/main/scripts/install.sh | sh -s -- -b /usr/local/bin
+```
+Switch to `mode: local` in `application.yml` to run without the binary (uses built-in regex patterns).
+
 ## Running the app
 ```bash
 mvn spring-boot:run     # .env at project root loaded automatically via spring-dotenv
@@ -302,6 +325,21 @@ mvn test -Dspring.profiles.active=test
 - After any method signature change, grep `src/test/` and update all call sites before reporting done
 - Never merge code that breaks `mvn test-compile`
 - New endpoints and new service methods require tests in the same PR — no exceptions
+
+## Swagger / OpenAPI standards
+Update `@Operation`, `@ApiResponse`, and `@Content`/`@Schema` annotations whenever **any** of these change:
+
+| Trigger | What to update |
+|---|---|
+| New endpoint | Add `@Operation`, all expected `@ApiResponse` codes, `@Content(schema)` on every response with a body |
+| New/changed request field | Update `@Schema` on the request DTO |
+| New/changed response field | Update `@Schema` on the response DTO |
+| New or changed error response | Add/update `@ApiResponse` with `content = @Content(schema = @Schema(implementation = YourErrorDto.class))` — never leave error responses as plain text descriptions if they have a body |
+| Changed status code | Update the `responseCode` on the affected `@ApiResponse` |
+
+**Rule:** every `@ApiResponse` that returns a body must have `content = @Content(schema = @Schema(implementation = ...))`.
+Create a dedicated response DTO in `api/dto/response/` if the error shape is non-trivial (has fields beyond `status` + `title`).
+Plain-text `description`-only entries are acceptable only for responses with empty bodies (e.g. 204, 401 with no body).
 
 ## Logging standards
 Every non-trivial class must have `@Slf4j` and log at the appropriate level:
